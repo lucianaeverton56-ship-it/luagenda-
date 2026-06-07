@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Agenda Lu</title>
+<script src="https://accounts.google.com/gsi/client"></script>
+<style>
+:root {
+  --bg: #1a1a2e; --surface: #16213e; --surface2: #0f3460;
+  --accent: #e94560; --accent2: #533483; --text: #eee;
+  --text2: #aaa; --border: #2a2a4a; --radius: 16px;
+  --safe-t: env(safe-area-inset-top,10px);
+  --safe-b: env(safe-area-inset-bottom,10px);
+  --safe-l: env(safe-area-inset-left,10px);
+  --safe-r: env(safe-area-inset-right,10px);
+  --green: #2ecc71;
+  --done: #1a3a2e;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;width:100%;font-family:-apple-system,BlinkMacSystemFont,'SF Pro','Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
+body{padding:var(--safe-t) var(--safe-r) 0 var(--safe-l);display:flex;flex-direction:column}
+header{padding:16px 20px 12px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+header h1{font-size:24px;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+header .date-today{font-size:13px;color:var(--text2);font-weight:500}
+
+.login-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;padding:40px 20px;text-align:center}
+.login-screen h2{font-size:20px;margin-bottom:8px}
+.login-screen p{color:var(--text2);font-size:14px;margin-bottom:20px;line-height:1.5}
+
+.chat-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 16px 0;display:flex;flex-direction:column;gap:8px;scroll-behavior:smooth;display:none}
+.msg{max-width:90%;padding:12px 16px;border-radius:16px;font-size:14px;line-height:1.5;animation:fadeUp .2s ease;word-wrap:break-word}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--surface);color:var(--text);border-bottom-left-radius:4px}
+.msg.bot strong{color:var(--accent)}
+.msg.bot .event-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
+.msg.bot .event-item:last-child{border-bottom:none}
+.msg.bot .event-time{font-size:12px;color:var(--accent);font-weight:600;min-width:48px}
+.msg.bot .event-title{font-size:14px;flex:1}
+.msg.bot .event-check{width:22px;height:22px;border-radius:50%;border:2px solid var(--text2);background:transparent;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;transition:all .15s}
+.msg.bot .event-check:active{transform:scale(.85)}
+.msg.bot .event-check.done{background:var(--green);border-color:var(--green)}
+.msg.bot .event-check.done::after{content:'✓';color:#fff;font-weight:700}
+.msg.bot .event-del{margin-left:auto;background:none;border:none;color:var(--text2);font-size:16px;cursor:pointer;padding:4px 8px;border-radius:8px;flex-shrink:0}
+.msg.bot .event-del:active{background:rgba(255,255,255,.1)}
+.msg.bot .event-item.done-item .event-title{text-decoration:line-through;color:var(--text2)}
+
+.summary-box{background:var(--surface2);border-radius:12px;padding:12px;margin:4px 0}
+.summary-box .stat{display:flex;justify-content:space-between;font-size:13px;padding:4px 0}
+.summary-box .stat .num{font-weight:700}
+.summary-box .stat .num.done-num{color:var(--green)}
+.summary-box .stat .num.pending-num{color:var(--accent)}
+
+.input-bar{flex-shrink:0;padding:8px 8px calc(8px + var(--safe-b));display:flex;gap:8px;align-items:flex-end;background:var(--bg);border-top:1px solid var(--border);display:none}
+.input-bar input{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:12px 18px;font-size:15px;color:var(--text);outline:none;-webkit-appearance:none;min-height:44px}
+.input-bar input::placeholder{color:var(--text2)}
+.input-bar input:focus{border-color:var(--accent)}
+.input-bar button{width:44px;height:44px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:20px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:transform .15s}
+.input-bar button:active{transform:scale(.88)}
+
+.loading{color:var(--text2);font-style:italic;font-size:13px}
+
+@media(prefers-color-scheme:light){:root{--bg:#f5f6fa;--surface:#fff;--surface2:#e8e8f0;--accent:#e94560;--accent2:#533483;--text:#1a1a2e;--text2:#888;--border:#ddd;--done:#e8f5e9}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Agenda</h1>
+  <span class="date-today" id="headerDate"></span>
+</header>
+
+<div class="login-screen" id="loginScreen">
+  <h2>👋 Oi Lu!</h2>
+  <p>Conecte sua conta Google<br>para sincronizar com a Agenda</p>
+  <button id="loginBtn" style="background:var(--accent);color:#fff;border:none;padding:14px 40px;border-radius:28px;font-size:16px;cursor:pointer;font-weight:600">🔗 Conectar com Google</button>
+  <p style="font-size:12px;color:var(--text2);margin-top:12px">Apenas leitura e escrita na sua agenda</p>
+</div>
+
+<div class="chat-area" id="chatArea"></div>
+
+<div class="input-bar" id="inputBar">
+  <input type="text" id="chatInput" placeholder="Digite algo..." autocomplete="off" autocorrect="yes" autocapitalize="sentences">
+  <button id="sendBtn">➤</button>
+</div>
+
+<script>
+const CLIENT_ID = '779348015441-rcbfm325samrquanc4brvl2q49fabr7b.apps.googleusercontent.com';
+const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly';
+const CALENDAR_ID = 'primary';
+
+let token = null;
+let events = [];
+let doneMap = JSON.parse(localStorage.getItem('agenda_done') || '{}');
+let selectedDate = new Date();
+
+function fmtDate(d) {
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return y+'-'+m+'-'+day;
+}
+function todayStr(){return fmtDate(new Date())}
+function parseDate(s){const [y,m,d]=s.split('-');return new Date(+y,+m-1,+d)}
+function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r}
+function formatDateFull(s){
+  const [y,m,d]=s.split('-');const dt=new Date(+y,+m-1,+d);
+  const dias=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+  const meses=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  return dias[dt.getDay()]+', '+d+' de '+meses[dt.getMonth()];
+}
+function eventsForDay(dateStr){return events.filter(e=>e.date===dateStr).sort((a,b)=>(a.time||'00:00').localeCompare(b.time||'00:00'))}
+function saveDone(){localStorage.setItem('agenda_done',JSON.stringify(doneMap))}
+function isDone(e){return doneMap[e.id]||false}
+function toggleDone(e){doneMap[e.id]=!doneMap[e.id];saveDone()}
+
+function showLogin(){document.getElementById('loginScreen').style.display='flex';document.getElementById('chatArea').style.display='none';document.getElementById('inputBar').style.display='none'}
+function showApp(){document.getElementById('loginScreen').style.display='none';document.getElementById('chatArea').style.display='flex';document.getElementById('inputBar').style.display='flex'}
+
+let tokenClient = null;
+
+function initTokenClient(){
+  tokenClient=google.accounts.oauth2.initTokenClient({
+    client_id:CLIENT_ID,
+    scope:SCOPES,
+    callback:(resp)=>{
+      if(resp.access_token){
+        token=resp.access_token;
+        localStorage.setItem('agenda_token',token);
+        showApp();
+        addMessage('✅ Conectada com sua agenda Google!','bot');
+        loadAgenda();
+      } else if(resp.error){
+        addMessage('❌ Erro ao conectar: '+resp.error,'bot');
+      }
+    }
+  });
+}
+
+document.getElementById('loginBtn').addEventListener('click',()=>{
+  if(!tokenClient) initTokenClient();
+  tokenClient.requestAccessToken();
+});
+
+// Check stored token on load
+window.onload=function(){
+  const stored=localStorage.getItem('agenda_token');
+  if(stored){
+    token=stored;
+    showApp();
+    loadAgenda();
+  }
+};
+
+function addMessage(html,type){
+  const area=document.getElementById('chatArea');
+  const div=document.createElement('div');
+  div.className='msg '+type;
+  div.innerHTML=html;
+  area.appendChild(div);
+  area.scrollTop=area.scrollHeight;
+}
+
+function addLoading(){
+  const area=document.getElementById('chatArea');
+  const div=document.createElement('div');
+  div.className='msg bot loading';
+  div.id='loadingMsg';
+  div.textContent='⏳ Pensando...';
+  area.appendChild(div);
+  area.scrollTop=area.scrollHeight;
+}
+function removeLoading(){
+  const el=document.getElementById('loadingMsg');
+  if(el)el.remove();
+}
+
+async function loadAgenda(){
+  document.getElementById('headerDate').textContent=formatDateFull(todayStr());
+  await fetchEvents();
+  renderDay(todayStr());
+}
+
+async function fetchEvents(){
+  const now=new Date();
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate()-30);
+  const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+90);
+  try{
+    const r=await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events?timeMin=${start.toISOString()}&timeMax=${end.toISOString()}&orderBy=startTime&singleEvents=true`,{
+      headers:{'Authorization':'Bearer '+token}
+    });
+    const data=await r.json();
+    if(data.error){addMessage('❌ Erro: '+data.error.message,'bot');return}
+    events=(data.items||[]).map(e=>{
+      const startInfo=e.start||{};
+      const dateStr=startInfo.dateTime||startInfo.date||'';
+      const d=dateStr.split('T')[0];
+      const time=startInfo.dateTime?startInfo.dateTime.split('T')[1].substring(0,5):'';
+      return{
+        id:e.id,
+        title:e.summary||'Sem título',
+        date:d,
+        time:time,
+        raw:e
+      };
+    });
+  }catch(err){addMessage('❌ Erro de conexão','bot')}
+}
+
+function renderDay(dateStr){
+  const list=eventsForDay(dateStr);
+  document.getElementById('headerDate').textContent=formatDateFull(dateStr);
+  if(list.length===0){
+    addMessage('📅 **'+formatDateFull(dateStr)+'** — Nenhum compromisso. ✅','bot');
+    addMessage('Quer marcar algo? Digita aí! 😊','bot');
+    return;
+  }
+  const total=list.length;
+  const done=list.filter(e=>isDone(e)).length;
+  const pending=total-done;
+
+  let html='<strong>📅 '+formatDateFull(dateStr)+'</strong>';
+  html+='<div class="summary-box"><div class="stat">✅ Feito <span class="num done-num">'+done+'/'+total+'</span></div><div class="stat">⏳ Pendente <span class="num pending-num">'+pending+'</span></div></div>';
+  list.forEach(e=>{
+    const doneClass=isDone(e)?'done':'';
+    const itemClass=isDone(e)?'event-item done-item':'event-item';
+    const time=e.time?'<span class="event-time">'+e.time+'</span>':'';
+    const checkClass='event-check '+doneClass;
+    html+='<div class="'+itemClass+'">';
+    html+='<button class="'+checkClass+'" data-id="'+e.id+'" data-toggle="done"></button>';
+    html+=time+'<span class="event-title">'+e.title+'</span>';
+    html+='<button class="event-del" data-id="'+e.id+'" data-title="'+e.title+'" data-date="'+e.date+'" data-time="'+e.time+'">✕</button>';
+    html+='</div>';
+  });
+  if(pending>0){
+    html+='<div style="margin-top:8px;font-size:13px;color:var(--text2)">⚠️ Ainda faltam <strong style="color:var(--accent)">'+pending+'</strong> coisa'+(pending>1?'s':'')+' hoje!</div>';
+  }else if(total>0&&pending===0){
+    html+='<div style="margin-top:8px;font-size:13px;color:var(--green)">🎉 Tudo feito hoje! Parabéns Lu!</div>';
+  }
+  addMessage(html,'bot');
+
+  if(list.some(e=>!isDone(e))){
+    addMessage('Vamos concluir o restante? 🙌','bot');
+  }
+}
+
+async function addGoogleEvent(title,dateStr,timeStr){
+  addLoading();
+  try{
+    const startDateTime=dateStr+'T'+(timeStr||'09:00')+':00';
+    const endDateTime=dateStr+'T'+(timeStr?timeStr:'10:00')+':00';
+    const body={
+      summary:title,
+      start:{dateTime:startDateTime,timeZone:'America/Sao_Paulo'},
+      end:{dateTime:endDateTime,timeZone:'America/Sao_Paulo'}
+    };
+    const r=await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events`,{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    const data=await r.json();
+    removeLoading();
+    if(data.error){addMessage('❌ Erro: '+data.error.message,'bot');return}
+    await fetchEvents();
+    addMessage('✅ **'+title+'** adicionado para **'+formatDateFull(dateStr)+'**'+(timeStr?' às **'+timeStr+'**':''),'bot');
+    renderDay(dateStr);
+  }catch(e){removeLoading();addMessage('❌ Erro de conexão','bot')}
+}
+
+async function deleteGoogleEvent(eventId,title,dateStr){
+  addLoading();
+  try{
+    const r=await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events/${encodeURIComponent(eventId)}`,{
+      method:'DELETE',
+      headers:{'Authorization':'Bearer '+token}
+    });
+    removeLoading();
+    if(!r.ok){addMessage('❌ Erro ao apagar','bot');return}
+    delete doneMap[eventId];
+    saveDone();
+    await fetchEvents();
+    addMessage('🗑️ Apaguei **'+title+'**','bot');
+    renderDay(dateStr);
+  }catch(e){removeLoading();addMessage('❌ Erro de conexão','bot')}
+}
+
+function processCommand(text){
+  const t=text.toLowerCase().trim();
+
+  if(t==='hoje'||t==='o que tenho hoje'||t==='o que eu tenho hoje'||t.match(/^eventos?\s+hoje$/)){
+    renderDay(todayStr());return;
+  }
+  if(t==='amanhã'||t==='amanha'||t==='o que tenho amanhã'){
+    const ds=fmtDate(addDays(new Date(),1));
+    renderDay(ds);return;
+  }
+  if(t==='semana'||t==='a semana'||t==='minha semana'){
+    showWeek();return;
+  }
+  if(t==='todos'||t==='todos os eventos'||t==='lista'){
+    showAll();return;
+  }
+  if(t==='ajuda'||t==='help'||t==='?'){
+    addMessage('<strong>Como usar 📖</strong><br><br>• "café amanhã 10h" — adiciona<br>• "reunião hoje 14:30" — adiciona c/ horário<br>• "o que tenho hoje" — ver hoje<br>• "amanhã" — ver amanhã<br>• "semana" — ver semana<br>• "todos" — ver todos<br>• ✅ marca como feito<br>• ✕ apaga','bot');
+    return;
+  }
+  if(t==='refresh'||t==='atualizar'||t==='recarregar'){
+    addMessage('🔄 Atualizando...','bot');
+    fetchEvents().then(()=>renderDay(todayStr()));
+    return;
+  }
+
+  const r=tryParseAdd(t);
+  if(r){
+    addGoogleEvent(r.title,r.date,r.time);
+    return;
+  }
+
+  addMessage('❓ Não entendi. Tente:<br>"café amanhã 10h" · "hoje" · "semana" · "ajuda"','bot');
+}
+
+function showWeek(){
+  const d=new Date();const day=d.getDay();
+  const start=addDays(d,-day);const end=addDays(start,6);
+  const s=fmtDate(start),e=fmtDate(end);
+  const list=events.filter(ev=>ev.date>=s&&ev.date<=e).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'00:00').localeCompare(b.time||'00:00'));
+  if(!list.length){addMessage('📋 Semana — Nenhum evento ✅','bot');return}
+  let html='<strong>📋 Semana</strong>';
+  let last='';
+  list.forEach(ev=>{
+    if(ev.date!==last){last=ev.date;html+='<div style="font-size:11px;color:var(--text2);margin:8px 0 4px;font-weight:600">'+formatDateFull(ev.date)+'</div>'}
+    const d=isDone(ev)?'<span style="color:var(--green)">✅</span>':'<span style="color:var(--text2)">⏳</span>';
+    html+='<div class="event-item">'+d+'<span class="event-time">'+(ev.time||'')+'</span><span class="event-title">'+ev.title+'</span></div>';
+  });
+  addMessage(html,'bot');
+}
+
+function showAll(){
+  if(!events.length){addMessage('📆 Nenhum evento salvo','bot');return}
+  const sorted=[...events].sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'00:00').localeCompare(b.time||'00:00'));
+  let html='<strong>📆 Todos os eventos</strong>';
+  let last='';
+  sorted.forEach(ev=>{
+    if(ev.date!==last){last=ev.date;html+='<div style="font-size:11px;color:var(--text2);margin:8px 0 4px;font-weight:600">'+formatDateFull(ev.date)+'</div>'}
+    const d=isDone(ev)?'<span style="color:var(--green)">✅</span>':'<span style="color:var(--text2)">⏳</span>';
+    html+='<div class="event-item">'+d+'<span class="event-time">'+(ev.time||'')+'</span><span class="event-title">'+ev.title+'</span></div>';
+  });
+  addMessage(html,'bot');
+}
+
+function tryParseAdd(text){
+  const lower=text.toLowerCase();
+  let targetDate=null;
+  let rest=text;
+
+  if(/(?:depois\s*de\s*amanh[ãa]|p[óo]s\s*amanh[ãa])/i.test(lower)){targetDate=addDays(new Date(),2);rest=rest.replace(/(?:depois\s*de\s*amanh[ãa]|p[óo]s\s*amanh[ãa])/i,'')}
+  else if(/(?:amanh[ãa])/i.test(lower)){targetDate=addDays(new Date(),1);rest=rest.replace(/(?:amanh[ãa])/i,'')}
+  else if(/(?:hoje|agora)/i.test(lower)){targetDate=new Date();rest=rest.replace(/(?:hoje|agora)/i,'')}
+
+  if(!targetDate) targetDate=new Date();
+  const dateStr=fmtDate(targetDate);
+
+  const timeMatch=rest.match(/(\d{1,2})[:h](\d{2})?\s*(h)?/i);
+  let time='';
+  if(timeMatch){
+    const h=parseInt(timeMatch[1]),m=timeMatch[2]?parseInt(timeMatch[2]):0;
+    if(h<24&&m<60) time=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+    rest=rest.replace(timeMatch[0],'');
+  }
+
+  let title=rest.trim().replace(/\s+/g,' ')
+    .replace(/^(?:adiciona?r?|criar|nov[oa]|marcar|colocar|agendar)\s+/i,'')
+    .replace(/^(?:evento|compromisso|tarefa)\s+/i,'')
+    .replace(/\s+(?:as|às|em|no|na|nos|nas|para|pro|pra)$/i,'').trim();
+  if(!title) return null;
+  title=title.charAt(0).toUpperCase()+title.slice(1);
+  return{title,date:dateStr,time};
+}
+
+// Event delegation
+document.getElementById('chatArea').addEventListener('click',async(e)=>{
+  const btn=e.target.closest('.event-del');
+  if(btn){
+    await deleteGoogleEvent(btn.dataset.id,btn.dataset.title,btn.dataset.date);
+    return;
+  }
+  const check=e.target.closest('.event-check');
+  if(check){
+    const id=check.dataset.id;
+    const ev=events.find(x=>x.id===id);
+    if(ev){
+      toggleDone(ev);
+      renderDay(fmtDate(selectedDate));
+    }
+    return;
+  }
+});
+
+document.getElementById('sendBtn').addEventListener('click',sendMessage);
+document.getElementById('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendMessage()});
+
+function sendMessage(){
+  const input=document.getElementById('chatInput');
+  const text=input.value.trim();
+  if(!text)return;
+  input.value='';
+  addMessage(text,'user');
+  processCommand(text);
+}
+
+// Touch fix for iOS
+document.getElementById('chatInput').addEventListener('focus',()=>{
+  setTimeout(()=>{document.getElementById('chatArea').scrollTop=document.getElementById('chatArea').scrollHeight},300);
+});
+</script>
+</body>
+</html>
